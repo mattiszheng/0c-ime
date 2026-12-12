@@ -752,9 +752,9 @@ fn imm32_mixed_english_composition_follows_the_shortcut_rules() {
 #[test]
 fn imm32_composition_kept_by_a_mode_switch_follows_the_shortcut_rules() {
     // #66：組字中單按 Shift 切到英文模式，組字留著（「你」），再打的字母接進同一段組字，不是英文補字的單字
-    // （english_pending 是 false）。這樣的組字仍走一般流程：單按 Ctrl 不送出，Ctrl+S 與 Ctrl+,（英文模式不算
-    // Ctrl＋標點）經相容層送出，快捷鍵重排在字之後。
-    for (vk, tag) in [(0xBCu32, "Ctrl+,"), (0x53, "Ctrl+S")] {
+    // （english_pending 是 false）。這樣的組字仍走一般流程：單按 Ctrl 不送出，Ctrl+S 經相容層送出，快捷鍵重排在字之後。
+    // fork：英文模式的 Ctrl+, 也是 Ctrl＋標點（插進組字），不在這裡測。
+    for (vk, tag) in [(0x53u32, "Ctrl+S")] {
         let Some(mut h) = open_zhuyin(TS_SS_TRANSITORY) else { return };
         plain_keyboard();
         h.view_is_app();

@@ -307,13 +307,11 @@ impl State {
             && (!self.session.english() || keys::undo_vk(vk) && self.session.english_state.english_suggesting())
     }
 
-    /// 這一鍵是不是要交給引擎的 Ctrl＋標點（#168）：中文模式、引擎可用而且回報 ctrl_punctuation（認得鍵名、設定開著）。
+    /// 這一鍵是不是要交給引擎的 Ctrl＋標點（#168）：引擎可用而且回報 ctrl_punctuation（認得鍵名、設定開著）；fork 起英文模式也算。
     /// 先看按鍵本身，不是 Ctrl＋標點鍵就不問引擎；Ctrl+: ( )（#231）還要引擎的 ctrl_punctuation_keys 列了它。
     /// TestKeyDown 與 OnKeyDown 用同一個答案；是的話不先送出組字。
     fn ctrl_punct_key(&mut self, vk: u32, lparam: isize) -> Option<&'static str> {
-        if self.session.english() {
-            return None;
-        }
+        // fork：英文模式也交給引擎打全形（同微軟注音）；設定關閉時引擎回報 ctrl_punctuation=false，照舊交給程式。
         let key = keys::ctrl_punct(vk, lparam)?;
         (self.session.available() && self.session.ctrl_punctuation(key)).then_some(key)
     }
@@ -1244,6 +1242,10 @@ impl TextService_Impl {
             return None;
         }
         if keys::modifier_down() {
+            // fork：英文模式的 Ctrl＋標點交給引擎（補字中的單字由引擎連同標點送出）。
+            if self.state.borrow_mut().ctrl_punct_key(vk, lparam).is_some() {
+                return Some(EnglishKey::Eat(true));
+            }
             if snap.english_pending {
                 self.finish(ctx, "commit");
             }

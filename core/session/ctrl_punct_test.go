@@ -60,8 +60,8 @@ func TestCtrlPunctKeepsPendingZhuyinAndCursor(t *testing.T) {
 	}
 }
 
-// 設定關閉（零值）、英文模式：回未處理，外殼照一般快捷鍵先送出組字再交給應用程式（#106）。組字不變。
-func TestCtrlPunctOffOrEnglishGoesToTheApp(t *testing.T) {
+// 設定關閉（零值）：回未處理，外殼照一般快捷鍵先送出組字再交給應用程式（#106）。組字不變。
+func TestCtrlPunctOffGoesToTheApp(t *testing.T) {
 	for _, tc := range ctrlPunctKeys {
 		s := newSession()
 		if snap := key(s, tc.key); snap.Handled || snap.Text() != "" {
@@ -70,17 +70,6 @@ func TestCtrlPunctOffOrEnglishGoesToTheApp(t *testing.T) {
 		typeSyl(s, "ㄨㄛˇ")
 		if snap := key(s, tc.key); snap.Handled || snap.Text() != "我" {
 			t.Fatalf("設定關閉時組字中的 %s 應交還應用程式、組字不變：%+v", tc.key, snap)
-		}
-		s = ctrlPunctSession()
-		s.Handle(proto.Request{Type: proto.Mode, On: true})
-		if snap := key(s, tc.key); snap.Handled {
-			t.Fatalf("英文模式的 %s 應交還應用程式：%+v", tc.key, snap)
-		}
-		s = ctrlPunctSession()
-		typeSyl(s, "ㄨㄛˇ")
-		s.Handle(proto.Request{Type: proto.Mode, On: true})
-		if snap := key(s, tc.key); snap.Handled || snap.Text() != "我" {
-			t.Fatalf("英文模式保留的組字中 %s 應交還應用程式：%+v", tc.key, snap)
 		}
 	}
 	// 其他 Ctrl 鍵名不是協定的按鍵。
@@ -125,5 +114,37 @@ func TestCtrlPunctETen(t *testing.T) {
 	s.SetLayout(layout.ETen)
 	if snap := key(s, proto.KeyCtrlQuote); !snap.Handled || snap.Text() != "、" {
 		t.Fatalf("倚天排列的 Ctrl+' 應是頓號：%+v", snap)
+	}
+}
+
+// fork：英文模式也打全形標點（同微軟注音）。沒在組字時直接送出；英文模式保留的中文組字照注音模式插進組字區；
+// 補字中的英文單字連同標點一起送出。設定關閉時英文模式照舊交還應用程式。
+func TestCtrlPunctEnglishMode(t *testing.T) {
+	for _, tc := range ctrlPunctKeys {
+		s := ctrlPunctSession()
+		s.Handle(proto.Request{Type: proto.Mode, On: true})
+		if snap := key(s, tc.key); !snap.Handled || snap.Commit != tc.want || snap.Text() != "" {
+			t.Fatalf("英文模式沒在組字時 %s 應直接送出 %q：%+v", tc.key, tc.want, snap)
+		}
+		s = ctrlPunctSession()
+		typeSyl(s, "ㄨㄛˇ")
+		s.Handle(proto.Request{Type: proto.Mode, On: true})
+		if snap := key(s, tc.key); !snap.Handled || snap.Commit != "" || snap.Text() != "我"+tc.want {
+			t.Fatalf("英文模式保留的組字中 %s 應插進組字區：%+v", tc.key, snap)
+		}
+		s = newSession()
+		s.Handle(proto.Request{Type: proto.Mode, On: true})
+		if snap := key(s, tc.key); snap.Handled {
+			t.Fatalf("設定關閉時英文模式的 %s 應交還應用程式：%+v", tc.key, snap)
+		}
+	}
+	s := ctrlPunctSession()
+	s.EnglishAutocomplete = true
+	s.Handle(proto.Request{Type: proto.Mode, On: true})
+	for _, k := range []string{"h", "i"} {
+		key(s, k)
+	}
+	if snap := key(s, proto.KeyCtrlComma); !snap.Handled || snap.Commit != "hi，" || snap.Text() != "" {
+		t.Fatalf("補字中的英文單字應連同標點送出：%+v", snap)
 	}
 }

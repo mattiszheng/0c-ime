@@ -133,8 +133,9 @@ func TestCapsLockEnglishActsAsEnglishMode(t *testing.T) {
 	s := capsSession()
 	s.CtrlPunct = true
 	caps(s, true)
-	if snap := key(s, proto.KeyCtrlComma); snap.Handled {
-		t.Fatalf("暫時英文的 Ctrl+, 應交給應用程式：%+v", snap)
+	// fork：英文模式的 Ctrl＋標點也打全形，暫時英文一樣。
+	if snap := key(s, proto.KeyCtrlComma); !snap.Handled || snap.Commit != "，" {
+		t.Fatalf("暫時英文的 Ctrl+, 應打全形：%+v", snap)
 	}
 	s = capsSession()
 	s.MixedInput = true

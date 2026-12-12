@@ -725,7 +725,7 @@ func (s *Session) key(k string) (handled bool, commit string) {
 		}
 	}
 	if p, ok := proto.CtrlPunct(k); ok {
-		return s.ctrlPunct(p), ""
+		return s.ctrlPunct(p)
 	}
 	if s.english && s.EnglishAutocomplete {
 		if handled, commit, active := s.englishKey(k); active {
@@ -1034,20 +1034,32 @@ func (s *Session) key(k string) (handled bool, commit string) {
 	return false, ""
 }
 
-// ctrlPunct 處理 Ctrl＋標點（#168）：設定關閉或英文模式時不處理，外殼照一般快捷鍵先送出組字再交給應用程式。
+// ctrlPunct 處理 Ctrl＋標點（#168）：設定關閉時不處理（fork：英文模式也處理，見下），外殼照一般快捷鍵先送出組字再交給應用程式。
 // 中文模式跟一般標點（Shift＋, 等）走同一條路：未打完的注音留成符號，標點插在游標處、留在組字區，沒在組字時也一樣。
 // 中英混打打到一半的英文先定案（Shift＋, 在原樣英文後是半形 <，Ctrl＋, 一律是全形）。候選開啟時同其他按鍵吃掉不動作。
-func (s *Session) ctrlPunct(p string) bool {
-	if !s.CtrlPunct || s.english {
-		return false
+func (s *Session) ctrlPunct(p string) (bool, string) {
+	if !s.CtrlPunct {
+		return false, ""
 	}
 	if s.cand != nil {
-		return true
+		return true, ""
+	}
+	// fork：英文模式也打全形標點（同微軟注音）。沒在組字時直接送出；只有一個補字中的英文單字時連同單字送出；
+	// 英文模式保留著中文組字時照注音模式插進組字區。
+	if s.english {
+		if s.englishWord && len(s.syls) == 0 {
+			commit := s.commit()
+			s.englishTokenBlocked = false
+			return true, commit + p
+		}
+		if !s.composing() {
+			return true, p
+		}
 	}
 	s.flushMixed()
 	s.insertPendingLiteral()
 	s.insertLiteral(p)
-	return true
+	return true, ""
 }
 
 // pressKey 依鍵盤排列解讀注音鍵（#183）：許氏同一鍵依目前的注音暫存代表不同符號，所以先接回暫存的注音再解讀。

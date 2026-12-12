@@ -33,6 +33,11 @@ jobs:
           python3 scripts/prepare_neural.py --platform windows-amd64 --dictionary assets/data --out build/neural 2>&1 | tee "$RUNNER_TEMP/logs/neural-prepare.log"
       - uses: actions/upload-artifact@v4
         with:
+          name: data
+          path: assets/data
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
           name: neural
           path: build/neural
           include-hidden-files: true
@@ -68,10 +73,11 @@ jobs:
         run: |
           set -o pipefail; mkdir -p "$RUNNER_TEMP/logs"
           { rustup update stable && rustup default stable && rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc && cargo --version; } 2>&1 | tee "$RUNNER_TEMP/logs/rust.log"
-      - name: Fetch dictionary
-        run: |
-          set -o pipefail
-          python scripts/fetch_assets.py --release "$ASSETS_TAG" --no-models 2>&1 | tee "$RUNNER_TEMP/logs/fetch.log"
+      # 字典在 Linux 那段取（Windows 上解 tarball 核對檔案清單會不符）。
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: assets/data
       - uses: actions/download-artifact@v4
         with:
           name: neural

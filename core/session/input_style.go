@@ -112,7 +112,8 @@ func (s *Session) styleKey(k string) (handled bool, commit string, done bool) {
 			s.insertStyleLiteral(p)
 			return true, "", true
 		}
-		if p, ok := proto.CtrlPunct(proto.CtrlPrefix + k); ok {
+		// fork 加的 Ctrl+[ ] 不套到 ` 前綴：` [ 照舊打鍵盤配置的「」。
+		if p, ok := proto.CtrlPunct(proto.CtrlPrefix + k); ok && k != "[" && k != "]" {
 			s.insertStyleLiteral(p)
 			return true, "", true
 		}

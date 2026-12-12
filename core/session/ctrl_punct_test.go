@@ -11,6 +11,7 @@ var ctrlPunctKeys = []struct{ key, want string }{
 	{proto.KeyCtrlComma, "，"}, {proto.KeyCtrlPeriod, "。"}, {proto.KeyCtrlQuote, "、"},
 	{proto.KeyCtrlSemicolon, "；"}, {proto.KeyCtrlQuestion, "？"}, {proto.KeyCtrlExclaim, "！"},
 	{proto.KeyCtrlColon, "："}, {proto.KeyCtrlParenLeft, "（"}, {proto.KeyCtrlParenRight, "）"}, // #231
+	{proto.KeyCtrlBracketLeft, "『"}, {proto.KeyCtrlBracketRight, "』"}, // fork：Ctrl+[ ]
 }
 
 func ctrlPunctSession() *Session { s := newSession(); s.CtrlPunct = true; return s }
@@ -84,7 +85,7 @@ func TestCtrlPunctOffOrEnglishGoesToTheApp(t *testing.T) {
 	}
 	// 其他 Ctrl 鍵名不是協定的按鍵。
 	s := ctrlPunctSession()
-	for _, k := range []string{"Ctrl+/", "Ctrl+1", "Ctrl+[", "Ctrl+<"} {
+	for _, k := range []string{"Ctrl+/", "Ctrl+1", "Ctrl+{", "Ctrl+<"} { // fork：Ctrl+[ 改成打『
 		if snap := key(s, k); snap.Handled {
 			t.Fatalf("%s 不是 Ctrl＋標點：%+v", k, snap)
 		}

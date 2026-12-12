@@ -354,6 +354,9 @@ pub fn ctrl_punct_name(c: &str) -> Option<&'static str> {
         ":" => "Ctrl+:",
         "(" => "Ctrl+(",
         ")" => "Ctrl+)",
+        // fork：Ctrl+[ ] 打『』，要引擎的 ctrl_punctuation_keys 列了 [ ]。
+        "[" => "Ctrl+[",
+        "]" => "Ctrl+]",
         _ => return None,
     })
 }
@@ -931,7 +934,11 @@ mod tests {
         for (c, want) in [(":", "Ctrl+:"), ("(", "Ctrl+("), (")", "Ctrl+)")] {
             assert_eq!(ctrl_punct_name(c), Some(want), "{c}");
         }
-        for c in ["/", "1", "<", ">", "[", "]", "a", "A", "\""] {
+        // fork：Ctrl+[ ]。
+        for (c, want) in [("[", "Ctrl+["), ("]", "Ctrl+]")] {
+            assert_eq!(ctrl_punct_name(c), Some(want), "{c}");
+        }
+        for c in ["/", "1", "<", ">", "{", "}", "a", "A", "\""] {
             assert_eq!(ctrl_punct_name(c), None, "{c}");
         }
     }
@@ -946,6 +953,8 @@ mod tests {
         assert!(ctrl_punct_known("Ctrl+(", ",.';?!:()"));
         assert!(ctrl_punct_known("Ctrl+)", ",.';?!:()"));
         assert!(!ctrl_punct_known("Ctrl+[", ",.';?!:()"));
+        assert!(ctrl_punct_known("Ctrl+[", ",.';?!:()[]"));
+        assert!(ctrl_punct_known("Ctrl+]", ",.';?!:()[]"));
         assert!(!ctrl_punct_known("Ctrl+", ",.';?!:()"));
     }
 

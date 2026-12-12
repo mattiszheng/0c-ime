@@ -1,0 +1,112 @@
+# Fork 用：在 GitHub 的 Windows 機器上做出 Windows 安裝包（內部預覽包，不簽章），發佈成這個 fork 的 Release。
+# 失敗時把各步驟的紀錄上傳到名為 build-logs-<run id> 的 Release，方便沒有 Actions 權限的地方讀。
+name: Fork Windows build
+
+on:
+  push:
+    branches: [ctrl-bracket-quotes]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION: 0.2.19-ctrl.1
+  ASSETS_TAG: v0.2.18
+
+jobs:
+  neural:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch dictionary and models
+        run: |
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/logs"
+          python3 scripts/fetch_assets.py --release "$ASSETS_TAG" --no-models 2>&1 | tee "$RUNNER_TEMP/logs/neural-fetch.log"
+      - name: Prepare neural
+        run: |
+          set -o pipefail
+          python3 scripts/prepare_neural.py --platform windows-amd64 --dictionary assets/data --out build/neural 2>&1 | tee "$RUNNER_TEMP/logs/neural-prepare.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural
+          path: build/neural
+          include-hidden-files: true
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-logs-${{ github.run_id }}"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" -t "$tag" -n "build logs"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/logs/*.log
+
+  windows:
+    needs: neural
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Rust toolchain
+        run: |
+          set -o pipefail; mkdir -p "$RUNNER_TEMP/logs"
+          { rustup update stable && rustup default stable && rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc && cargo --version; } 2>&1 | tee "$RUNNER_TEMP/logs/rust.log"
+      - name: Fetch dictionary
+        run: |
+          set -o pipefail
+          python scripts/fetch_assets.py --release "$ASSETS_TAG" --no-models 2>&1 | tee "$RUNNER_TEMP/logs/fetch.log"
+      - uses: actions/download-artifact@v4
+        with:
+          name: neural
+          path: build/neural
+      - name: Release docs
+        run: |
+          mkdir -p build/release-docs
+          printf '# 安裝\n\n這是 mattiszheng/0c-ime fork 自己編的內部預覽包（加上 Ctrl+[ ] 打『』），不是官方版本。\n在解壓後的目錄，用系統管理員 PowerShell 執行 .\\install.ps1 -Channel internal-preview。\n' > build/release-docs/INSTALL.md
+          printf '# 隱私\n\n同官方靈犀注音：打字內容只在本機處理。詳見官方網站 https://0c.biggo.com/ 的隱私說明。\n' > build/release-docs/PRIVACY.md
+          printf '# 更新\n\n這個 fork 版本不會從官方更新來源取得同樣的改動；官方較新版本可能把它換掉。\n' > build/release-docs/UPDATING.md
+      - name: Build settings app
+        run: |
+          set -o pipefail
+          python scripts/build_settings_windows.py --version "$VERSION" --out build/settings 2>&1 | tee "$RUNNER_TEMP/logs/settings.log"
+      - name: Package
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          set -o pipefail
+          python scripts/package_windows.py --preview --release-docs build/release-docs --data assets/data --version "$VERSION" \
+            --neural build/neural --settings build/settings/windows-amd64 --out build/release 2>&1 | tee "$RUNNER_TEMP/logs/package.log"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="fork-$VERSION"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" -t "靈犀注音 $VERSION（fork：Ctrl+[ ] 打『』）" \
+            -n "mattiszheng 的 fork 自己編的 Windows 內部預覽包，未簽章。基於官方 0.2.18，加上注音模式 Ctrl+[ 打『、Ctrl+] 打』。" \
+            build/release/*.zip build/release/*.sha256
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-logs-${{ github.run_id }}"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" -t "$tag" -n "build logs"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/logs/*.log
